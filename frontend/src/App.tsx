@@ -14,12 +14,17 @@ import {
   X,
   LogOut,
   User,
+  ChevronDown,
+  FileJson,
 } from 'lucide-react';
 import { BpmnCanvas } from './components/BpmnCanvas';
+import { FormCanvas } from './components/FormCanvas';
 import { LoginScreen } from './components/LoginScreen';
 import { modelsApi } from './api/modelsApi';
 import { createBlankBpmnXml, PARALLEL_GATEWAY_SAMPLE_XML } from './data/defaultDiagrams';
+import { createBlankFormSchema } from './data/defaultForms';
 import type { LintProblem, ModelSummary, TabDocument } from './types/modeler';
+import type { FormSchema } from './types/form';
 
 type BottomTab = 'Output' | 'Problems' | 'Task testing' | 'Variables';
 
@@ -39,6 +44,7 @@ export function App() {
       xml: PARALLEL_GATEWAY_SAMPLE_XML,
       dirty: false,
       problems: [],
+      docType: 'bpmn',
     },
   ]);
   const [activeTabId, setActiveTabId] = useState<string>('sample-parallel');
@@ -46,6 +52,7 @@ export function App() {
   const [showProperties, setShowProperties] = useState<boolean>(true);
   const [showBottomPanel, setShowBottomPanel] = useState<boolean>(true);
   const [bottomTab, setBottomTab] = useState<BottomTab>('Problems');
+  const [showNewMenu, setShowNewMenu] = useState<boolean>(false);
   const [outputLog, setOutputLog] = useState<string[]>([
     '[Gaharu Modeller] Studio initialized (Camunda 8.8 compatible)',
   ]);
@@ -61,6 +68,8 @@ export function App() {
   const [bearerToken, setBearerToken] = useState<string>(() => localStorage.getItem('gaharu_oidc_token') || '');
   const [deploying, setDeploying] = useState<boolean>(false);
   const [saving, setSaving] = useState<boolean>(false);
+  const [editingTabId, setEditingTabId] = useState<string | null>(null);
+  const [editFileName, setEditFileName] = useState<string>('');
   const modelerRef = useRef<any>(null);
 
   const activeTab = useMemo(
@@ -94,7 +103,8 @@ export function App() {
     [activeTabId]
   );
 
-  const handleCreateTab = () => {
+  const handleCreateBpmnTab = () => {
+    setShowNewMenu(false);
     const idx = tabs.length + 1;
     const processId = `Process_${Date.now().toString().slice(-5)}`;
     const newTab: TabDocument = {
@@ -105,10 +115,33 @@ export function App() {
       xml: createBlankBpmnXml(processId, `Process ${idx}`),
       dirty: true,
       problems: [],
+      docType: 'bpmn',
     };
     setTabs((prev) => [...prev, newTab]);
     setActiveTabId(newTab.localId);
     setViewMode('DIAGRAM');
+    appendLog(`Created new BPMN diagram '${newTab.fileName}'`);
+  };
+
+  const handleCreateFormTab = () => {
+    setShowNewMenu(false);
+    const idx = tabs.length + 1;
+    const formId = `Form_${Date.now().toString().slice(-5)}`;
+    const formSchema = createBlankFormSchema(formId);
+    const newTab: TabDocument = {
+      localId: `form-tab-${Date.now()}`,
+      fileName: `form_${idx}.form`,
+      targetEngine: 'Camunda 8.8',
+      lockVersion: 0,
+      xml: JSON.stringify(formSchema, null, 2),
+      dirty: true,
+      problems: [],
+      docType: 'form',
+      formSchema,
+    };
+    setTabs((prev) => [...prev, newTab]);
+    setActiveTabId(newTab.localId);
+    appendLog(`Created new Form '${newTab.fileName}'`);
   };
 
   const handleCloseTab = (localId: string) => {
@@ -364,10 +397,53 @@ export function App() {
                 onClick={() => setActiveTabId(tab.localId)}
               >
                 <Settings2 size={14} className="tab-icon" />
-                <span className="tab-label">
-                  {tab.fileName}
-                  {tab.dirty ? ' *' : ''}
-                </span>
+                {editingTabId === tab.localId ? (
+                  <input
+                    autoFocus
+                    className="tab-edit-input"
+                    value={editFileName}
+                    onChange={(e) => setEditFileName(e.target.value)}
+                    onBlur={() => {
+                      if (editFileName.trim() && editFileName !== tab.fileName) {
+                        updateActiveTab({ fileName: editFileName.trim(), dirty: true });
+                      }
+                      setEditingTabId(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        if (editFileName.trim() && editFileName !== tab.fileName) {
+                          updateActiveTab({ fileName: editFileName.trim(), dirty: true });
+                        }
+                        setEditingTabId(null);
+                      } else if (e.key === 'Escape') {
+                        setEditingTabId(null);
+                      }
+                    }}
+                    onClick={(e) => e.stopPropagation()}
+                    style={{
+                      background: 'white',
+                      border: '1px solid #2563eb',
+                      borderRadius: '2px',
+                      padding: '0 4px',
+                      fontSize: '12px',
+                      width: '120px',
+                      outline: 'none',
+                    }}
+                  />
+                ) : (
+                  <span
+                    className="tab-label"
+                    onDoubleClick={(e) => {
+                      e.stopPropagation();
+                      setEditingTabId(tab.localId);
+                      setEditFileName(tab.fileName);
+                    }}
+                    title="Double click to rename"
+                  >
+                    {tab.fileName}
+                    {tab.dirty ? ' *' : ''}
+                  </span>
+                )}
                 {tabs.length > 1 && (
                   <button
                     className="tab-close"
@@ -383,9 +459,73 @@ export function App() {
               </div>
             );
           })}
-          <button className="icon-btn" onClick={handleCreateTab} title="New BPMN diagram">
+        </div>
+
+        <div style={{ position: 'relative', marginLeft: '4px' }}>
+          <button className="icon-btn" onClick={() => setShowNewMenu((v) => !v)} title="New file">
             <Plus size={16} />
           </button>
+          {showNewMenu && (
+            <div
+              style={{
+                position: 'absolute',
+                top: '100%',
+                left: 0,
+                background: '#ffffff',
+                border: '1px solid var(--border-glass, #cbd5e1)',
+                borderRadius: '6px',
+                boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
+                zIndex: 100,
+                width: '180px',
+                padding: '4px',
+              }}
+            >
+              <button
+                onClick={handleCreateBpmnTab}
+                style={{
+                  width: '100%',
+                  padding: '8px 12px',
+                  textAlign: 'left',
+                  background: 'transparent',
+                  border: 'none',
+                  fontSize: '12px',
+                  cursor: 'pointer',
+                  borderRadius: '4px',
+                  color: '#0f172a',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                }}
+                onMouseEnter={(e) => (e.currentTarget.style.background = '#f1f5f9')}
+                onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+              >
+                <FileCode2 size={14} style={{ color: '#2563eb' }} />
+                New BPMN Diagram
+              </button>
+              <button
+                onClick={handleCreateFormTab}
+                style={{
+                  width: '100%',
+                  padding: '8px 12px',
+                  textAlign: 'left',
+                  background: 'transparent',
+                  border: 'none',
+                  fontSize: '12px',
+                  cursor: 'pointer',
+                  borderRadius: '4px',
+                  color: '#0f172a',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                }}
+                onMouseEnter={(e) => (e.currentTarget.style.background = '#f1f5f9')}
+                onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+              >
+                <FileJson size={14} style={{ color: '#059669' }} />
+                New Form (.form)
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="top-actions">
@@ -462,7 +602,21 @@ export function App() {
 
       {/* Main Canvas / XML Workspace */}
       <main className="main-stage">
-        {viewMode === 'DIAGRAM' ? (
+        {activeTab.docType === 'form' ? (
+          <FormCanvas
+            schema={activeTab.formSchema || createBlankFormSchema()}
+            onSchemaChanged={(formSchema: FormSchema) => {
+              updateActiveTab({
+                formSchema,
+                xml: JSON.stringify(formSchema, null, 2),
+                dirty: true,
+              });
+            }}
+            showProperties={showProperties}
+            fileName={activeTab.fileName}
+            onFileNameChange={(fileName) => updateActiveTab({ fileName, dirty: true })}
+          />
+        ) : viewMode === 'DIAGRAM' ? (
           <BpmnCanvas
             xml={activeTab.xml}
             showProperties={showProperties}
@@ -481,7 +635,19 @@ export function App() {
             <textarea
               className="xml-textarea"
               value={activeTab.xml}
-              onChange={(e) => updateActiveTab({ xml: e.target.value, dirty: true })}
+              onChange={(e) => {
+                const newXml = e.target.value;
+                if (activeTab.docType === 'form') {
+                  try {
+                    const parsed = JSON.parse(newXml);
+                    updateActiveTab({ xml: newXml, formSchema: parsed, dirty: true });
+                  } catch {
+                    updateActiveTab({ xml: newXml, dirty: true });
+                  }
+                } else {
+                  updateActiveTab({ xml: newXml, dirty: true });
+                }
+              }}
               spellCheck={false}
             />
           </div>

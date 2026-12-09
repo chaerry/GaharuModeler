@@ -1,3 +1,5 @@
+import type { FormSchema } from './form';
+
 export interface LintProblem {
   elementId: string;
   elementName: string;
@@ -46,4 +48,6 @@ export interface TabDocument {
   dirty: boolean;
   problems: LintProblem[];
   diagramJson?: Record<string, unknown>;
+  docType?: 'bpmn' | 'form';
+  formSchema?: FormSchema;
 }
