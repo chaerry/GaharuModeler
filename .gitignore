@@ -1,0 +1,30 @@
+# Maven / Quarkus Backend
+backend/target/
+backend/.mvn/wrapper/maven-wrapper.jar
+.settings/
+.project
+.classpath
+*.iml
+.stsconfigured
+.factorypath
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/dist-ssr/
+frontend/*.tsbuildinfo
+frontend/tsconfig.tsbuildinfo
+
+# IDE & Editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.vim
+
+# OS files
+.DS_Store
+Thumbs.db
+.Spotlight-V100
+.Trashes
